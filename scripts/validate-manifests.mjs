@@ -16,6 +16,11 @@ const json = async (path) => {
   assert(value && typeof value === 'object' && !Array.isArray(value), `${path}: expected an object`);
   return value;
 };
+const only = (path, value, allowed) => {
+  const unexpected = Object.keys(value).filter((key) => !allowed.includes(key));
+  assert.deepEqual(unexpected, [], `${path}: unexpected top-level keys: ${unexpected.join(', ')}`);
+};
+const shared = ['name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords'];
 const file = async (path) => {
   assert.equal(typeof path, 'string', 'local reference must be a string');
   const actual = await realpath(resolve(root, path));
@@ -29,6 +34,9 @@ async function validate() {
   const claude = await json('.claude-plugin/plugin.json');
   const cursor = await json('.cursor-plugin/plugin.json');
   const marketplace = await json('.claude-plugin/marketplace.json');
+  only('plugin.json', portable, ['$schema', ...shared]);
+  only('.claude-plugin/plugin.json', claude, [...shared, 'icon', 'documentationUrl', 'supportUrl', 'privacyPolicyUrl', 'termsOfServiceUrl']);
+  only('.cursor-plugin/plugin.json', cursor, [...shared, 'logo', 'mcpServers']);
   assert.match(portable.version, /^\d+\.\d+\.\d+$/, 'expected a release version');
   for (const [name, manifest] of [['portable', portable], ['Claude', claude], ['Cursor', cursor]]) {
     assert.equal(manifest.name, 'toolstile', `${name}: plugin name`);
@@ -62,6 +70,7 @@ async function validate() {
   assert.equal(entry.source, './', 'marketplace must install the package root');
   for (const [path, transport] of [['.mcp.json', 'http'], ['mcp.json', 'streamable-http']]) {
     const config = await json(path);
+    only(path, config, path === 'mcp.json' ? ['$schema', 'mcpServers'] : ['mcpServers']);
     assert.deepEqual(config.mcpServers, { toolstile: { type: transport, url: endpoint } }, `${path}: MCP connection drift`);
     if (path === 'mcp.json') {
       assert.equal(config.$schema, 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json');
